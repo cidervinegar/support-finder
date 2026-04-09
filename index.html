@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Ottawa Support Finder</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      background: #f5f5f5;
+    }
+
+    .container {
+      max-width: 550px;
+      margin: auto;
+      background: white;
+      padding: 20px;
+      border-radius: 15px;
+    }
+
+    h3 {
+      margin-top: 20px;
+    }
+
+    .button {
+      width: 100%;
+      padding: 14px;
+      margin: 5px 0;
+      font-size: 16px;
+      border-radius: 8px;
+      border: none;
+      background: #ddd;
+    }
+
+    .selected {
+      background: #90ee90 !important;
+    }
+
+    input {
+      font-size: 18px;
+      padding: 10px;
+      width: 90%;
+      margin-top: 10px;
+    }
+
+    #map {
+      height: 320px;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+  <h2>Find Support Near You</h2>
+
+  <h3>🎵 Music</h3>
+  <button class="button" onclick="toggle('music_therapy', this)">Music Therapy</button>
+  <button class="button" onclick="toggle('choir', this)">Choir / Singing</button>
+
+  <h3>🏃 Exercise</h3>
+  <button class="button" onclick="toggle('chair_yoga', this)">Chair Yoga</button>
+  <button class="button" onclick="toggle('walking', this)">Walking Group</button>
+  <button class="button" onclick="toggle('fitness', this)">Senior Fitness</button>
+
+  <h3>🧠 Rehab</h3>
+  <button class="button" onclick="toggle('physio', this)">Physiotherapy</button>
+  <button class="button" onclick="toggle('cognitive', this)">Cognitive Therapy</button>
+
+  <h3>🧑‍🤝‍🧑 Social</h3>
+  <button class="button" onclick="toggle('dropin', this)">Drop-in Programs</button>
+  <button class="button" onclick="toggle('companionship', this)">Friendly Visits</button>
+
+  <h3>🍽️ Meals</h3>
+  <button class="button" onclick="toggle('meals_delivery', this)">Meals Delivery</button>
+  <button class="button" onclick="toggle('community_meals', this)">Community Meals</button>
+
+  <h3>🏠 Home Care</h3>
+  <button class="button" onclick="toggle('personal_care', this)">Personal Care</button>
+  <button class="button" onclick="toggle('housekeeping', this)">Housekeeping</button>
+
+  <h3>🚗 Transport</h3>
+  <button class="button" onclick="toggle('accessible_transport', this)">Accessible Transport</button>
+
+  <input id="postal" placeholder="Enter postal code (e.g. K1A)">
+
+  <button onclick="find()">Find Services</button>
+
+  <div id="results"></div>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+let selected = [];
+const MAX_DISTANCE = 10;
+
+// Services with subcategories
+const services = [
+  {
+    name: "Churchill Seniors Centre",
+    tags: ["fitness","walking","dropin","choir"],
+    lat: 45.392, lng: -75.754
+  },
+  {
+    name: "Olde Forge Community Centre",
+    tags: ["chair_yoga","community_meals","dropin"],
+    lat: 45.360, lng: -75.793
+  },
+  {
+    name: "Allegro Music School",
+    tags: ["music_therapy"],
+    lat: 45.436, lng: -75.661
+  },
+  {
+    name: "Physiotherapy iQ",
+    tags: ["physio"],
+    lat: 45.405, lng: -75.689
+  },
+  {
+    name: "Meals on Wheels Ottawa",
+    tags: ["meals_delivery"],
+    lat: 45.421, lng: -75.690
+  },
+  {
+    name: "Alzheimer Society Ottawa",
+    tags: ["cognitive","companionship"],
+    lat: 45.410, lng: -75.680
+  },
+  {
+    name: "Para Transpo Ottawa",
+    tags: ["accessible_transport"],
+    lat: 45.421, lng: -75.697
+  }
+];
+
+// Map
+let map = L.map('map').setView([45.4215, -75.6972], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let markers = [];
+
+// Distance
+function getDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI/180;
+  const dLon = (lon2 - lon1) * Math.PI/180;
+
+  const a =
+    Math.sin(dLat/2)**2 +
+    Math.cos(lat1*Math.PI/180) *
+    Math.cos(lat2*Math.PI/180) *
+    Math.sin(dLon/2)**2;
+
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+}
+
+// Postal mapping
+function getUserCoords(postal) {
+  if (postal.startsWith("K1")) return {lat: 45.4215, lng: -75.69};
+  if (postal.startsWith("K2")) return {lat: 45.35, lng: -75.80};
+  return {lat: 45.4215, lng: -75.6972};
+}
+
+// Toggle
+function toggle(type, btn) {
+  if (selected.includes(type)) {
+    selected = selected.filter(t => t !== type);
+    btn.classList.remove("selected");
+  } else {
+    selected.push(type);
+    btn.classList.add("selected");
+  }
+}
+
+// Find
+function find() {
+  document.getElementById("results").innerText = "";
+
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+
+  const postal = document.getElementById("postal").value.toUpperCase();
+  const user = getUserCoords(postal);
+
+  let matches = services.filter(s => {
+    let tagMatch = s.tags.some(t => selected.includes(t));
+    let distance = getDistance(user.lat, user.lng, s.lat, s.lng);
+    return tagMatch && distance <= MAX_DISTANCE;
+  });
+
+  if (matches.length === 0) {
+    document.getElementById("results").innerText =
+      "No matches within " + MAX_DISTANCE + " km.";
+    return;
+  }
+
+  let text = "You can try:\n\n";
+
+  matches.forEach(s => {
+    let distance = getDistance(user.lat, user.lng, s.lat, s.lng).toFixed(1);
+    text += "• " + s.name + " (" + distance + " km)\n";
+
+    let marker = L.marker([s.lat, s.lng])
+      .addTo(map)
+      .bindPopup(s.name);
+
+    markers.push(marker);
+  });
+
+  document.getElementById("results").innerText = text;
+}
+</script>
+
+</body>
+</html>
